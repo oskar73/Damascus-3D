@@ -1,38 +1,51 @@
-# Damascus 3D
+# دمشق ثلاثية الأبعاد — نسخة تطوير موحّدة
 
-An independent, GitHub Pages-ready 3D map experiment centered on Damascus, Syria.
+مشروع مستقل لاستكشاف دمشق عبر خريطة تفاعلية ثلاثية الأبعاد، بواجهة عربية واتجاه RTL.
 
-## Publish with GitHub Pages
+## التشغيل والنشر
 
-1. Create a public repository named `Damascus-3D`.
-2. Upload **all files in this folder** to the repository root (not the containing folder).
-3. Open **Settings → Pages**.
-4. Under **Build and deployment**, choose **Deploy from a branch**.
-5. Select branch `main` and folder `/ (root)`, then Save.
-6. Wait for the Pages deployment. The site URL will be shown in the Pages settings.
+هذه حزمة ملفات الموقع كاملة، وليست ملفاً يرفع كما هو إلى GitHub. استخرج محتويات ZIP أولاً.
+انشر **كل الملفات الموجودة في جذر الحزمة** داخل جذر مستودع GitHub Pages، وليس ملف ZIP نفسه.
 
-No build step or API key is required for this starter.
+الملفات: `index.html`, `style.css`, `app.js`, `manifest.webmanifest`, `icon.svg`, `sw.js`, `README.md`.
 
-## Current implementation
+بعد رفع الملفات إلى فرع `main` ومجلد الجذر `/`، فعّل GitHub Pages من إعدادات المستودع إذا لم يكن مفعّلاً.
 
-- MapLibre GL JS with OpenFreeMap's Liberty style.
-- Damascus initial camera position, tilted 3D perspective, pan/zoom/rotation.
-- 3D building extrusion where building footprints/heights exist in the vector tiles.
-- Day / evening / night atmosphere presets.
-- Clear / rain / snow / fog visual overlays.
-- Place-label visibility, building visibility, search and reset-to-Damascus controls.
-- Responsive controls for mobile and desktop.
+## ما تتضمنه النسخة
+- خريطة دمشق التفاعلية عبر MapLibre GL وبيانات OpenFreeMap.
+- منظور ثلاثي الأبعاد قابل للدوران والتحريك والتكبير.
+- إظهار المباني ثلاثية الأبعاد عندما تتوفر بياناتها في طبقات الخريطة.
+- تضاريس وارتفاعات وتظليل تضاريسي من AWS Terrain Tiles.
+- مجسمات إرشادية ثلاثية الأبعاد مولّدة برمجياً للجامع الأموي وقلعة دمشق ومحطة الحجاز، وكتلة تضاريسية مبسطة لقاسيون.
+- علامات معالم مختارة مع بطاقات معلومات عربية واختصارات تنقّل.
+- بحث جغرافي ضمن دمشق، واستكشاف مجموعة من الأحياء عبر Nominatim.
+- طبقة الحدائق والأشجار وفق ما هو مسجل في OpenStreetMap.
+- أوضاع نهار وغروب وليل، ومؤثرات جوية بصرية.
+- طبقة طرق وحركة نقاط زخرفية تجريبية؛ لا تمثل حركة مرور حقيقية أو مباشرة.
+- واجهة عربية متجاوبة، وأزرار للتحكم بالكاميرا والطبقات.
+- إعداد PWA للتثبيت وتخزين ملفات الواجهة الأساسية.
 
-## Important limitations
+## ملاحظات مهمة حول الدقة
+- المباني العامة تعتمد على تغطية بيانات OpenStreetMap/OpenFreeMap، وقد لا تتوفر هندسة أو ارتفاعات لكل المباني.
+- مجسمات المعالم مبسطة ومولّدة من أشكال هندسية؛ ليست مسحاً ثلاثي الأبعاد ولا إعادة بناء معمارية دقيقة.
+- نموذج قاسيون الإرشادي ليس بديلاً عن بيانات الارتفاعات الجغرافية DEM.
+- أسماء المعالم المختارة وإحداثياتها تقريبية لأغراض الاستكشاف، وليست مسحاً مساحياً.
+- بيانات الأشجار والحدائق تعتمد على ما هو مسجل في OpenStreetMap وقد تكون ناقصة.
+- البحث والأحياء والطرق والخرائط الخارجية تحتاج اتصالاً بالإنترنت.
+- التخزين المحلي في Service Worker يشمل ملفات الواجهة فقط؛ لا يجعل الخرائط أو البلاطات أو البحث متاحة دون إنترنت.
 
-This is the first working foundation, not a pixel-perfect port of Rivas. Terrain elevation, moving traffic, birds, animated trees, clouds and moving water are not yet implemented. 3D building coverage and heights depend on OpenStreetMap data and the OpenFreeMap tiles available for Damascus; missing OSM building heights cannot be invented by the renderer. The terrain toggle currently explains that a DEM provider still needs to be configured.
+## الاعتمادات ومصادر البيانات
+MapLibre GL JS، Three.js، OpenFreeMap، OpenStreetMap / Nominatim / Overpass API، وAWS Terrain Tiles.
 
-For the full Rivas-like rendering pipeline, the next engineering phase should evaluate integrating or adapting the open-source [Streets GL](https://github.com/StrandedKitty/streets-gl) renderer and its tile infrastructure. That is a larger integration than a static GitHub Pages upload and may require a separate tile/data hosting plan.
+يرجى إبقاء نسب المصادر ظاهرة في الواجهة، واحترام شروط الاستخدام ومعدلات الطلب الخاصة بكل خدمة.
 
-## Data and attribution
+## الاختبار
+تم فحص صياغة JavaScript والتحقق من سلامة ملفات الحزمة آلياً. لم يُجرَ اختبار بصري حيّ داخل متصفح في بيئة البناء هذه؛ لذلك ينبغي التحقق من تحميل الخريطة والمجسمات بعد النشر على جهاز فعلي.
 
-- Map data: © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL.
-- Basemap style and vector tiles: [OpenFreeMap](https://openfreemap.org/).
-- Map rendering: [MapLibre GL JS](https://maplibre.org/), BSD-3-Clause.
+## ملاحظات تحديث النسخة على GitHub Pages
+1. افتح مستودع `Damascus-3D` ثم اختر `Add file` ثم `Upload files`.
+2. ارفع الملفات السبعة الموجودة في جذر الحزمة بعد استخراجها، مع استبدال الملفات القديمة عند ظهور خيار ذلك.
+3. نفّذ `Commit changes` إلى فرع `main`.
+4. افتح رابط Pages بعد اكتمال النشر. إذا بقيت نسخة قديمة على الهاتف، أغلق التبويب وافتحه من جديد؛ رقم ذاكرة التخزين المؤقت تغيّر إلى `v2` كي تُنزّل ملفات الواجهة الجديدة.
 
-Respect each provider's current usage policies and attribution requirements. Public tile endpoints are not a guaranteed unlimited production service.
+لا ترفع ملف ZIP نفسه إلى جذر الموقع؛ GitHub Pages لا يفك ضغطه تلقائياً.
