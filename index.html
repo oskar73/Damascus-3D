@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+  <meta name="theme-color" content="#10151b" />
+  <meta name="description" content="Explore Damascus in an immersive 3D map." />
+  <title>Damascus 3D</title>
+  <link rel="preconnect" href="https://tiles.openfreemap.org" />
+  <link href="https://unpkg.com/maplibre-gl@5.6.1/dist/maplibre-gl.css" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main id="map" aria-label="3D map of Damascus"></main>
+  <div class="vignette"></div>
+  <div id="weather" aria-hidden="true"></div>
+  <header class="topbar">
+    <a class="brand" href="#" aria-label="Damascus 3D home"><span class="brand-mark">D</span><span><b>Damascus</b><small>3D CITY EXPERIENCE</small></span></a>
+    <form id="search-form" class="search"><span>⌕</span><input id="search-input" placeholder="Search Damascus" autocomplete="off"/><button aria-label="Search">↵</button></form>
+    <button id="menu-toggle" class="icon-button" aria-label="Open settings">☷</button>
+  </header>
+  <section class="place-card"><div class="eyebrow">SYRIA · 33.5138° N, 36.2765° E</div><h1>Damascus</h1><p>The oldest continuously inhabited capital</p></section>
+  <aside id="panel" class="panel">
+    <div class="panel-head"><div><span class="eyebrow">MAP EXPERIENCE</span><h2>Atmosphere</h2></div><button id="close-panel" class="icon-button" aria-label="Close settings">×</button></div>
+    <div class="section-label">TIME OF DAY</div>
+    <div class="segmented" id="time-options"><button class="active" data-time="day">Day</button><button data-time="evening">Evening</button><button data-time="night">Night</button></div>
+    <div class="section-label">WEATHER</div>
+    <div class="weather-grid" id="weather-options"><button class="active" data-weather="clear">☀ <span>Clear</span></button><button data-weather="rain">⛈ <span>Rain</span></button><button data-weather="snow">❄ <span>Snow</span></button><button data-weather="fog">☁ <span>Fog</span></button></div>
+    <div class="section-label">MAP DETAILS</div>
+    <label class="toggle-row"><span>Place names</span><input type="checkbox" id="labels" checked><i></i></label>
+    <label class="toggle-row"><span>3D buildings</span><input type="checkbox" id="buildings" checked><i></i></label>
+    <label class="toggle-row"><span>Terrain</span><input type="checkbox" id="terrain"><i></i></label>
+    <div class="panel-foot">Map data © OpenStreetMap contributors · Map style © OpenFreeMap</div>
+  </aside>
+  <div class="map-controls"><button id="zoom-in" aria-label="Zoom in">+</button><button id="zoom-out" aria-label="Zoom out">−</button><button id="north" aria-label="Reset bearing">N</button><button id="locate" aria-label="Return to Damascus">◎</button></div>
+  <div class="hint">DRAG TO EXPLORE <span>·</span> SCROLL TO ZOOM <span>·</span> RIGHT-DRAG TO ROTATE</div>
+  <div id="toast" role="status"></div>
+  <script src="https://unpkg.com/maplibre-gl@5.6.1/dist/maplibre-gl.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
