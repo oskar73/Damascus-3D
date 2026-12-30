@@ -51,7 +51,11 @@ function markDestination(coordinates,label='الموقع المحدد'){
  destinationMarker=new maplibregl.Marker({element:el,anchor:'bottom'}).setLngLat(coordinates).addTo(map);
 }
 function clearDestination(){if(destinationMarker){destinationMarker.remove();destinationMarker=null}}
-function findBuildingLayer(){return(map.getStyle().layers||[]).find(l=>/building/i.test(l.id+' '+(l['source-layer']||''))&&l.type==='fill')}
+function findBuildingLayer(){
+ const layers=map.getStyle().layers||[];
+ return layers.find(l=>l.type==='fill'&&/^(building|buildings)$/i.test(l['source-layer']||''))
+  ||layers.find(l=>l.type==='fill'&&/building/i.test(l.id+' '+(l['source-layer']||'')));
+}
 function buildingHeightExpression(){
  return ['coalesce',['to-number',['get','render_height']],['to-number',['get','height']],['*',['to-number',['coalesce',['get','building:levels'],['get','levels']]],3.2],8];
 }
@@ -63,12 +67,16 @@ function addBuildings(){
  const l=findBuildingLayer();
  if(!l){toast('طبقة المباني غير متاحة حالياً في هذا النطاق');return;}
  const height=buildingHeightExpression();
- map.addLayer({id:'damascus-3d',type:'fill-extrusion',source:l.source,'source-layer':l['source-layer'],minzoom:12.3,filter:['!=',['get','hide_3d'],true],paint:{
+ // Place 3D extrusions ABOVE the flat building footprints; inserting them
+ // underneath the 2D fill layer makes the footprints hide the 3D geometry.
+ const firstSymbol=(map.getStyle().layers||[]).find(layer=>layer.type==='symbol');
+ const extrusion={id:'damascus-3d',type:'fill-extrusion',source:l.source,'source-layer':l['source-layer'],minzoom:12,filter:['!=',['get','hide_3d'],true],paint:{
   'fill-extrusion-color':buildingColorExpression(),
   'fill-extrusion-height':height,
   'fill-extrusion-base':buildingBaseExpression(),
-  'fill-extrusion-opacity':.97,'fill-extrusion-vertical-gradient':true
- }},l.id);
+  'fill-extrusion-opacity':1,'fill-extrusion-vertical-gradient':true
+ }};
+ if(firstSymbol)map.addLayer(extrusion,firstSymbol.id);else map.addLayer(extrusion);
  enableBuildingInspection();
 }
 async function loadTrees(){
@@ -200,6 +208,12 @@ map.on('load',()=>{
  restorePreferences();
  toast('أهلاً بك في دمشق ثلاثية الأبعاد');
 });map.on('error',e=>{if(e.error)console.warn('Map:',e.error.message)});
+// Keep the WebGL canvas in sync with mobile browser chrome and orientation changes.
+let mapResizeFrame=0;
+function resizeMapCanvas(){cancelAnimationFrame(mapResizeFrame);mapResizeFrame=requestAnimationFrame(()=>map.resize());}
+window.addEventListener('resize',resizeMapCanvas,{passive:true});
+window.addEventListener('orientationchange',()=>setTimeout(resizeMapCanvas,180),{passive:true});
+if(window.visualViewport)window.visualViewport.addEventListener('resize',resizeMapCanvas,{passive:true});
 document.addEventListener('keydown',event=>{
  if(event.key==='Escape'){
   if(measuring)setMeasuring(false);
