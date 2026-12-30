@@ -24,6 +24,25 @@ function setArabicMapLabels(enabled){
   }
  });
 }
+// أكثر من نقطة خدمة لتقليل فشل تحميل بيانات OpenStreetMap عند ازدحام خادم واحد.
+async function requestOverpass(query,timeoutMs=30000){
+ const endpoints=[
+  'https://overpass-api.de/api/interpreter',
+  'https://overpass.kumi.systems/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter'
+ ];
+ let lastError;
+ for(const endpoint of endpoints){
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs);
+  try{
+   const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:query,signal:controller.signal});
+   if(!response.ok)throw new Error(`Overpass HTTP ${response.status}`);
+   return await response.json();
+  }catch(error){lastError=error;console.warn('Overpass endpoint failed:',endpoint,error)}
+  finally{clearTimeout(timer)}
+ }
+ throw lastError||new Error('No Overpass endpoint available');
+}
 function toast(s){const e=$('toast');e.textContent=s;e.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('show'),3000)}
 function findBuildingLayer(){return(map.getStyle().layers||[]).find(l=>/building/i.test(l.id+' '+(l['source-layer']||''))&&l.type==='fill')}
 function buildingHeightExpression(){
@@ -38,7 +57,7 @@ function addBuildings(){
  if(!l){toast('طبقة المباني غير متاحة حالياً في هذا النطاق');return;}
  const height=buildingHeightExpression();
  map.addLayer({id:'damascus-3d',type:'fill-extrusion',source:l.source,'source-layer':l['source-layer'],minzoom:12.3,filter:['!=',['get','hide_3d'],true],paint:{
-  'fill-extrusion-color':['interpolate',['linear'],height,0,'#ded4c0',18,'#c9b99c',55,'#ad987a',120,'#89785f'],
+  'fill-extrusion-color':buildingColorExpression(),
   'fill-extrusion-height':height,
   'fill-extrusion-base':buildingBaseExpression(),
   'fill-extrusion-opacity':.97,'fill-extrusion-vertical-gradient':true
@@ -50,9 +69,7 @@ async function loadTrees(){
  toast('جارٍ تحميل الحدائق والأشجار من OpenStreetMap…');
  const box='(33.43,36.18,33.60,36.39)',q=`[out:json][timeout:35];(node[natural=tree]${box};way[leisure~"^(park|garden)$"]${box};relation[leisure~"^(park|garden)$"]${box};);out geom;`;
  try{
-  const r=await fetch('https://overpass-api.de/api/interpreter',{method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:q});
-  if(!r.ok)throw Error('Overpass');
-  const d=await r.json(),trees=d.elements.filter(x=>x.type==='node'&&Number.isFinite(x.lat)&&Number.isFinite(x.lon)).slice(0,1800).map(x=>({type:'Feature',geometry:{type:'Point',coordinates:[x.lon,x.lat]},properties:{}}));
+  const d=await requestOverpass(q,42000),trees=d.elements.filter(x=>x.type==='node'&&Number.isFinite(x.lat)&&Number.isFinite(x.lon)).slice(0,1800).map(x=>({type:'Feature',geometry:{type:'Point',coordinates:[x.lon,x.lat]},properties:{}}));
   const parks=d.elements.filter(x=>x.type==='way'&&x.tags?.leisure&&x.geometry?.length>3).slice(0,180).map(x=>{let ring=x.geometry.map(p=>[p.lon,p.lat]);if(ring.length&& (ring[0][0]!==ring[ring.length-1][0]||ring[0][1]!==ring[ring.length-1][1]))ring.push(ring[0]);return {type:'Feature',geometry:{type:'Polygon',coordinates:[ring]},properties:{name:x.tags.name||''}}}).filter(f=>f.geometry.coordinates[0].length>3);
   map.addSource('damascus-trees',{type:'geojson',data:{type:'FeatureCollection',features:trees}});
   // A small shaded, layered tree pictogram gives mapped tree locations more depth.
@@ -66,17 +83,38 @@ async function loadTrees(){
   map.addLayer({id:'damascus-trees',type:'symbol',source:'damascus-trees',minzoom:12.2,layout:{'icon-image':'damascus-tree-icon','icon-size':['interpolate',['linear'],['zoom'],12,.22,15,.38,18,.58],'icon-anchor':'bottom','icon-allow-overlap':false,'icon-ignore-placement':false},paint:{'icon-opacity':.96}});
   map.addSource('damascus-parks',{type:'geojson',data:{type:'FeatureCollection',features:parks}});
   map.addLayer({id:'damascus-parks',type:'fill',source:'damascus-parks',paint:{'fill-color':'#65845c','fill-opacity':.30,'fill-outline-color':'#8da47b'}});
-  treesReady=true;toast(`تم تحميل ${trees.length} موقع شجرة و${parks.length} مساحة خضراء مسجّلة.`);
+  treesReady=true;
+  const visible=$('trees').checked;
+  ['damascus-trees','damascus-parks'].forEach(id=>map.setLayoutProperty(id,'visibility',visible?'visible':'none'));
+  toast(`تم تحميل ${trees.length} موقع شجرة و${parks.length} مساحة خضراء مسجّلة.`);
  }catch(err){console.warn(err);toast('تعذّر تحميل بيانات المساحات الخضراء الآن؛ جرّب لاحقاً');$('trees').checked=false;}
 }
 function addTerrain(){if(!map.getSource('damascus-dem'))map.addSource('damascus-dem',{type:'raster-dem',tiles:['https://elevation-tiles-prod.s3.amazonaws.com/terrarium/{z}/{x}/{y}.png'],tileSize:256,encoding:'terrarium',maxzoom:15,attribution:'Terrain data © AWS Terrain Tiles'});}
 function setTerrain(on){if(on){addTerrain();map.setTerrain({source:'damascus-dem',exaggeration:1.35})}else map.setTerrain(null)}
 function setHillshade(on){if(on){addTerrain();if(!map.getLayer('damascus-hillshade'))map.addLayer({id:'damascus-hillshade',type:'hillshade',source:'damascus-dem',paint:{'hillshade-exaggeration':.45,'hillshade-shadow-color':'#514a40','hillshade-highlight-color':'#f4e8d1','hillshade-illumination-direction':315}})}else if(map.getLayer('damascus-hillshade'))map.removeLayer('damascus-hillshade')}
 const atmos={day:{fog:'#d9d5c9',high:'#e4cbb2',space:'#b9c7ce',stars:0},evening:{fog:'#bd9884',high:'#e6b08a',space:'#7c8091',stars:0},night:{fog:'#182537',high:'#263b59',space:'#080d18',stars:.35}};
-function setTime(v){timeMode=v;document.querySelectorAll('[data-time]').forEach(b=>b.classList.toggle('active',b.dataset.time===v));const s=atmos[v];try{map.setFog({color:s.fog,'high-color':s.high,'horizon-blend':v==='night'?.25:.7,'space-color':s.space,'star-intensity':s.stars});if(map.getLayer('damascus-3d'))map.setPaintProperty('damascus-3d','fill-extrusion-color',v==='night'?'#778397':v==='evening'?'#b99a7a':'#cbbda4')}catch(e){console.warn(e)}}
+function buildingColorExpression(mode=timeMode){
+ const palettes={
+  day:[[0,'#ded4c0'],[18,'#c9b99c'],[55,'#ad987a'],[120,'#89785f']],
+  evening:[[0,'#c6a88c'],[18,'#b89472'],[55,'#98785f'],[120,'#755d4d']],
+  night:[[0,'#8d9aaa'],[18,'#748397'],[55,'#596a80'],[120,'#414f65']]
+ };
+ return ['interpolate',['linear'],buildingHeightExpression(),...palettes[mode].flat()];
+}
+function setTime(v){
+ timeMode=v;document.querySelectorAll('[data-time]').forEach(b=>b.classList.toggle('active',b.dataset.time===v));
+ const s=atmos[v];
+ try{
+  map.setFog({color:s.fog,'high-color':s.high,'horizon-blend':v==='night'?.25:.7,'space-color':s.space,'star-intensity':s.stars});
+  if(map.getLayer('damascus-3d'))map.setPaintProperty('damascus-3d','fill-extrusion-color',buildingColorExpression(v));
+ }catch(e){console.warn(e)}
+}
 function setWeather(v){weatherMode=v;document.querySelectorAll('[data-weather]').forEach(b=>b.classList.toggle('active',b.dataset.weather===v));$('weather').className=v==='clear'?'':v;if(v==='fog')map.setFog({color:'#d8dfdf','high-color':'#eef0ed','horizon-blend':.92,'space-color':'#cbd2d1'});else setTime(timeMode)}
 // The moving vehicle dots below are decorative animation, never live traffic data.
-async function loadTraffic(){if(trafficSourceReady){['traffic-lines','traffic-dots'].forEach(id=>{if(map.getLayer(id))map.setLayoutProperty(id,'visibility','visible')});startTraffic();return;}toast('جارٍ تحميل شبكة الطرق من OpenStreetMap…');const[w,s,e,n]=[36.20,33.46,36.36,33.58],q=`[out:json][timeout:20];(way[highway~"^(motorway|trunk|primary|secondary|tertiary|residential)$"](${s},${w},${n},${e}););out geom;`;try{const r=await fetch('https://overpass-api.de/api/interpreter',{method:'POST',body:q});if(!r.ok)throw Error('Overpass');const d=await r.json();trafficFeatures=d.elements.filter(x=>x.geometry&&x.geometry.length>5).slice(0,140).map((road,i)=>({type:'Feature',properties:{i},geometry:{type:'LineString',coordinates:road.geometry.map(p=>[p.lon,p.lat])}}));map.addSource('traffic-lines',{type:'geojson',data:{type:'FeatureCollection',features:trafficFeatures}});map.addLayer({id:'traffic-lines',type:'line',source:'traffic-lines',paint:{'line-color':'#d7a65c','line-width':1.3,'line-opacity':.32}});map.addSource('traffic-dots',{type:'geojson',data:{type:'FeatureCollection',features:[]}});map.addLayer({id:'traffic-dots',type:'circle',source:'traffic-dots',paint:{'circle-radius':3.2,'circle-color':'#ffe1a3','circle-stroke-width':1,'circle-stroke-color':'#604a2e'}});trafficSourceReady=true;startTraffic();toast('تم تحميل الطرق؛ حركة المركبات تجريبية وليست مرورية مباشرة.')}catch(err){console.warn(err);toast('تعذّر تحميل الطرق الآن؛ جرّب لاحقاً')}}
+async function loadTraffic(){if(trafficSourceReady){['traffic-lines','traffic-dots'].forEach(id=>{if(map.getLayer(id))map.setLayoutProperty(id,'visibility','visible')});startTraffic();return;}toast('جارٍ تحميل شبكة الطرق من OpenStreetMap…');const[w,s,e,n]=[36.20,33.46,36.36,33.58],q=`[out:json][timeout:20];(way[highway~"^(motorway|trunk|primary|secondary|tertiary|residential)$"](${s},${w},${n},${e}););out geom;`;try{const d=await requestOverpass(q,28000);trafficFeatures=d.elements.filter(x=>x.geometry&&x.geometry.length>5).slice(0,140).map((road,i)=>({type:'Feature',properties:{i},geometry:{type:'LineString',coordinates:road.geometry.map(p=>[p.lon,p.lat])}}));map.addSource('traffic-lines',{type:'geojson',data:{type:'FeatureCollection',features:trafficFeatures}});map.addLayer({id:'traffic-lines',type:'line',source:'traffic-lines',paint:{'line-color':'#d7a65c','line-width':1.3,'line-opacity':.32}});map.addSource('traffic-dots',{type:'geojson',data:{type:'FeatureCollection',features:[]}});map.addLayer({id:'traffic-dots',type:'circle',source:'traffic-dots',paint:{'circle-radius':3.2,'circle-color':'#ffe1a3','circle-stroke-width':1,'circle-stroke-color':'#604a2e'}});trafficSourceReady=true;
+ const visible=$('traffic').checked;
+ ['traffic-lines','traffic-dots'].forEach(id=>map.setLayoutProperty(id,'visibility',visible?'visible':'none'));
+ if(visible)startTraffic();toast('تم تحميل الطرق؛ حركة المركبات تجريبية وليست مرورية مباشرة.')}catch(err){console.warn(err);toast('تعذّر تحميل الطرق الآن؛ جرّب لاحقاً')}}
 function startTraffic(){
  if(trafficTimer)clearInterval(trafficTimer);
  if(document.hidden||!trafficSourceReady)return;
@@ -122,8 +160,11 @@ function showBuildingDetails(feature,lngLat){
  const rawBase=Number(props.render_min_height??props.min_height);
  const minLevel=Number(props['building:min_level']);
  const base=Number.isFinite(rawBase)&&rawBase>=0?rawBase:(Number.isFinite(minLevel)&&minLevel>0?minLevel*3.2:0);
- const kind=firstText(props,['building','building:use','type']);
+ const rawKind=firstText(props,['building:use','building','type']);
+ const kindLabels={apartments:'سكني — شقق',residential:'سكني',house:'منزل',detached:'منزل مستقل',commercial:'تجاري',retail:'محال تجارية',office:'مكاتب',industrial:'صناعي',school:'مدرسة',university:'جامعة',hospital:'مشفى',church:'كنيسة',mosque:'مسجد',hotel:'فندق',warehouse:'مستودع',civic:'مبنى خدمي'};
+ const kind=kindLabels[rawKind]||rawKind;
  const street=firstText(props,['addr:street','addr:place']);
+ const floors=hasLevels?`${levels} طوابق (مسجّل)`:'';
  clearSelectedBuilding();
  if(feature.geometry&&feature.geometry.type&&map.getSource('damascus-selected-building')===undefined){
   try{
@@ -133,10 +174,12 @@ function showBuildingDetails(feature,lngLat){
  }
  const root=document.createElement('div');root.className='building-card';root.dir='rtl';
  const heading=document.createElement('strong');heading.className='building-card-title';heading.textContent=title;root.appendChild(heading);
- const rows=[['الارتفاع',height],...(kind?[['التصنيف',kind]]:[]),...(street?[['الشارع',street]]:[])];
+ const rows=[['الارتفاع',height],...(floors?[['عدد الطوابق',floors]]:[]),...(kind?[['التصنيف',kind]]:[]),...(street?[['الشارع',street]]:[])];
  rows.forEach(([label,value])=>{const row=document.createElement('div');row.className='building-card-row';const k=document.createElement('span');k.textContent=label;const v=document.createElement('b');v.textContent=value;row.append(k,v);root.appendChild(row)});
  const note=document.createElement('small');note.textContent='التفاصيل المعروضة تعتمد على البيانات المتاحة لهذا المبنى، وقد تكون بعض القيم تقديرية أو غير مسجلة.';root.appendChild(note);
- new maplibregl.Popup({closeButton:true,closeOnClick:true,offset:14,maxWidth:'280px'}).setLngLat(lngLat).setDOMContent(root).addTo(map);
+ const popup=new maplibregl.Popup({closeButton:true,closeOnClick:true,offset:14,maxWidth:'280px'});
+ popup.on('close',clearSelectedBuilding);
+ popup.setLngLat(lngLat).setDOMContent(root).addTo(map);
 }
 function enableBuildingInspection(){
  if(!map.getLayer('damascus-3d'))return;
