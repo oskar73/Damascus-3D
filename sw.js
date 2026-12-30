@@ -1,7 +1,7 @@
 'use strict';
 // ارفع رقم الإصدار عند كل تحديث لملفات الواجهة حتى لا تبقى نسخة قديمة عالقة على الهاتف.
-const CACHE_NAME = 'damascus-3d-shell-v6-apple';
-const APP_FILES = ['./', './index.html', './style.css?v=6', './app.js?v=6', './manifest.webmanifest', './icon.svg'];
+const CACHE_NAME = 'damascus-3d-shell-v7-apple';
+const APP_FILES = ['./', './index.html', './style.css?v=7', './app.js?v=7', './manifest.webmanifest', './icon.svg'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(APP_FILES)).then(() => self.skipWaiting()));
 });
@@ -22,11 +22,10 @@ self.addEventListener('fetch', event => {
     }).catch(() => caches.match('./index.html')));
     return;
   }
-  event.respondWith(caches.match(request).then(cached => {
-    const fresh = fetch(request).then(response => {
-      if (response.ok) caches.open(CACHE_NAME).then(cache => cache.put(request, response.clone()));
-      return response;
-    });
-    return cached || fresh;
-  }));
+  // Network-first: a stale stylesheet mixed with fresh HTML made the phone
+  // show the old dark UI over the new scene. Cache is only an offline fallback.
+  event.respondWith(fetch(request).then(response => {
+    if (response.ok) caches.open(CACHE_NAME).then(cache => cache.put(request, response.clone()));
+    return response;
+  }).catch(() => caches.match(request)));
 });

@@ -5,7 +5,7 @@
 
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml"><title>دمشق 3D — استكشف المدينة</title>
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Arabic:wght@400;500;600;700;800&display=swap" rel="stylesheet"><link rel="preconnect" href="https://tiles.openfreemap.org"><link rel="preconnect" href="https://elevation-tiles-prod.s3.amazonaws.com"><link href="https://unpkg.com/maplibre-gl@6.23.1/dist/maplibre-gl.css" rel="stylesheet"><link rel="stylesheet" href="style.css?v=6"></head>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Arabic:wght@400;500;600;700;800&display=swap" rel="stylesheet"><link rel="preconnect" href="https://tiles.openfreemap.org"><link rel="preconnect" href="https://elevation-tiles-prod.s3.amazonaws.com"><link href="https://unpkg.com/maplibre-gl@6.23.1/dist/maplibre-gl.css" rel="stylesheet"><link rel="stylesheet" href="style.css?v=7"></head>
 <body><a class="skip-link" href="#panel">انتقل إلى لوحة التحكم</a><div id="loader" class="loader"><b>دمشق 3D</b><span>جارٍ فتح المدينة المصغّرة…</span><i></i></div><main id="map" aria-label="خريطة دمشق ثلاثية الأبعاد"></main><div id="weather" aria-hidden="true"></div><div class="cloud-layer" aria-hidden="true"><i></i><i></i><i></i></div><div class="shade"></div><div class="tiltshift" aria-hidden="true"></div><div id="birds" class="birds" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
 <header class="topbar"><a class="brand" href="#"><span class="mark">د</span><span><b>دمشق</b><small>مدينة مصغّرة تفاعلية</small></span></a><form id="search-form" class="search"><span>⌕</span><input id="search-input" placeholder="ابحث عن حي أو معلم في دمشق" autocomplete="off"><button aria-label="بحث">↵</button></form><button id="menu-toggle" class="glass icon" aria-label="فتح لوحة التحكم" aria-controls="panel" aria-expanded="true">☷</button></header>
 <section class="location"><div class="eyebrow">سورية · 33.5138° N / 36.2765° E</div><h1>دمشق</h1><p>مدينة الياسمين · مبانٍ وأشجار وحركة حيّة</p></section>
@@ -42,7 +42,7 @@
 try{
  const maplibregl=await import('https://unpkg.com/maplibre-gl@6.23.1/dist/maplibre-gl.mjs');
  window.maplibregl=maplibregl;
- await import('./app.js?v=6');
+ await import('./app.js?v=7');
 }catch(error){
  console.error('Map failed to start:',error);
  const note=document.querySelector('#loader span');

@@ -1,8 +1,8 @@
 'use strict';
 if(!window.maplibregl)throw new Error('MapLibre GL JS did not load');
-const DAMASCUS={center:[36.3015,33.5135],zoom:15.35,pitch:57,bearing:-22};
+const DAMASCUS={center:[36.3015,33.5135],zoom:15.55,pitch:52,bearing:-22};
 const $=id=>document.getElementById(id);
-const map=new maplibregl.Map({container:'map',style:'https://tiles.openfreemap.org/styles/liberty',center:[36.29,33.52],zoom:12.1,pitch:34,bearing:-38,maxPitch:85,antialias:true,renderWorldCopies:false,attributionControl:true});
+const map=new maplibregl.Map({container:'map',style:'https://tiles.openfreemap.org/styles/liberty',center:[36.29,33.52],zoom:12.1,pitch:34,bearing:-38,maxPitch:85,antialias:true,renderWorldCopies:false,pixelRatio:Math.min(window.devicePixelRatio||1,innerWidth<700?1.5:2),maxTileCacheSize:innerWidth<700?60:120,fadeDuration:120,attributionControl:true});
 map.addControl(new maplibregl.NavigationControl({showCompass:false,visualizePitch:true}),'bottom-left');
 map.addControl(new maplibregl.ScaleControl({maxWidth:100,unit:'metric'}),'bottom-right');
 let timeMode='day',weatherMode='clear',trafficTimer=null,trafficFeatures=[],trafficSourceReady=false,treesReady=false;
@@ -68,10 +68,10 @@ function applyAppleStyle(){
  const set=(id,prop,val)=>{try{map.setPaintProperty(id,prop,val)}catch(_){}};
  (map.getStyle().layers||[]).forEach(layer=>{
   const id=layer.id.toLowerCase();
-  if(layer.type==='background')set(layer.id,'background-color','#edf2e2');
+  if(layer.type==='background')set(layer.id,'background-color','#e3ecd4');
   else if(id==='natural_earth')set(layer.id,'raster-opacity',0);
   else if(/park|landcover_wood|landcover_grass|cemetery/.test(id)&&layer.type==='fill'){set(layer.id,'fill-color','#bfe3a8');set(layer.id,'fill-opacity',.82);set(layer.id,'fill-outline-color','rgba(120,170,100,.35)')}
-  else if(id==='landuse_residential')set(layer.id,'fill-color','#f3efe1');
+  else if(id==='landuse_residential')set(layer.id,'fill-color','#eee7d2');
   else if(id==='landuse_hospital')set(layer.id,'fill-color','#fbe3e3');
   else if(id==='landuse_school')set(layer.id,'fill-color','#f6efcf');
   else if(/landuse_pitch|landuse_track/.test(id))set(layer.id,'fill-color','#cdeabd');
@@ -102,7 +102,6 @@ function addBuildings(){
  // Place 3D extrusions ABOVE the flat building footprints; inserting them
  // underneath the 2D fill layer makes the footprints hide the 3D geometry.
  const firstSymbol=(map.getStyle().layers||[]).find(layer=>layer.type==='symbol');
- if(!map.getLayer('damascus-building-shadow'))map.addLayer({id:'damascus-building-shadow',type:'fill',source:l.source,'source-layer':l['source-layer'],minzoom:13.6,filter:['!=',['get','hide_3d'],true],paint:{'fill-color':'rgba(70,88,70,.20)','fill-translate':[5,6],'fill-translate-anchor':'viewport'}},l.id);
  const extrusion={id:'damascus-3d',type:'fill-extrusion',source:l.source,'source-layer':l['source-layer'],minzoom:12,filter:['!=',['get','hide_3d'],true],paint:{
   'fill-extrusion-color':buildingColorExpression(),
   'fill-extrusion-height':height,
@@ -117,7 +116,7 @@ async function loadTrees(silent=false){
  if(!silent)toast('جارٍ تحميل الحدائق والأشجار من OpenStreetMap…');
  const box='(33.43,36.18,33.60,36.39)',q=`[out:json][timeout:35];(node[natural=tree]${box};way[leisure~"^(park|garden)$"]${box};relation[leisure~"^(park|garden)$"]${box};);out geom;`;
  try{
-  const d=await requestOverpass(q,42000),trees=d.elements.filter(x=>x.type==='node'&&Number.isFinite(x.lat)&&Number.isFinite(x.lon)).slice(0,1800).map(x=>({type:'Feature',geometry:{type:'Point',coordinates:[x.lon,x.lat]},properties:{}}));
+  const d=await requestOverpass(q,42000),trees=d.elements.filter(x=>x.type==='node'&&Number.isFinite(x.lat)&&Number.isFinite(x.lon)).slice(0,innerWidth<700?650:1400).map(x=>({type:'Feature',geometry:{type:'Point',coordinates:[x.lon,x.lat]},properties:{}}));
   const parks=d.elements.filter(x=>x.type==='way'&&x.tags?.leisure&&x.geometry?.length>3).slice(0,180).map(x=>{let ring=x.geometry.map(p=>[p.lon,p.lat]);if(ring.length&& (ring[0][0]!==ring[ring.length-1][0]||ring[0][1]!==ring[ring.length-1][1]))ring.push(ring[0]);return {type:'Feature',geometry:{type:'Polygon',coordinates:[ring]},properties:{name:x.tags.name||''}}}).filter(f=>f.geometry.coordinates[0].length>3);
   map.addSource('damascus-trees',{type:'geojson',data:{type:'FeatureCollection',features:trees}});
   // A small shaded, layered tree pictogram gives mapped tree locations more depth.
@@ -144,8 +143,8 @@ function setHillshade(on){if(on){addTerrain();if(!map.getLayer('damascus-hillsha
 const atmos={day:{fog:'#e9f2ec',high:'#cfe6f5',space:'#bcd9ee',stars:0},evening:{fog:'#e8c9b8',high:'#d9b8d0',space:'#a8a4cc',stars:0},night:{fog:'#141d33',high:'#24365c',space:'#070d1d',stars:.4}};
 function buildingColorExpression(mode=timeMode){
  const palettes={
-  day:[[0,'#f4ead6'],[12,'#eeddc0'],[25,'#e5cfae'],[45,'#d8c3a6'],[80,'#c6b59c']],
-  evening:[[0,'#eecfa8'],[12,'#e2b98f'],[25,'#d3a87e'],[45,'#bd9570'],[80,'#a37f5e']],
+  day:[[0,'#eed9b8'],[12,'#e3c69c'],[25,'#d4ae7e'],[45,'#bd9668'],[80,'#a37f56']],
+  evening:[[0,'#e8c491'],[12,'#d9a971'],[25,'#c48f58'],[45,'#a97648'],[80,'#8a5f3c']],
   night:[[0,'#8d9aaa'],[18,'#748397'],[55,'#596a80'],[120,'#414f65']]
  };
  return ['interpolate',['linear'],buildingHeightExpression(),...palettes[mode].flat()];
@@ -207,7 +206,7 @@ function startTraffic(){
  const step=()=>{
   if(document.hidden||!map.getSource('traffic-cars'))return;
   t+=.0045;const cars=[];
-  trafficFeatures.slice(0,80).forEach((f,i)=>{
+  trafficFeatures.slice(0,innerWidth<700?30:55).forEach((f,i)=>{
    const c=f.geometry.coordinates;if(c.length<2)return;
    const p=((t*(.55+(i%7)*.09)+i*.137)%1)*(c.length-1),k=Math.min(Math.floor(p),c.length-2),a=p-k,A=c[k],B=c[k+1];
    const lon=A[0]+(B[0]-A[0])*a,lat=A[1]+(B[1]-A[1])*a;
@@ -216,7 +215,7 @@ function startTraffic(){
   });
   map.getSource('traffic-cars').setData({type:'FeatureCollection',features:cars});
  };
- step();trafficTimer=setInterval(step,60);
+ step();trafficTimer=setInterval(step,innerWidth<700?110:70);
 }
 let waterTimer=null;
 function setWaterMotion(on){
