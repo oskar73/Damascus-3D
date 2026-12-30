@@ -1,4 +1,5 @@
 'use strict';
+if(!window.maplibregl)throw new Error('MapLibre GL JS did not load');
 const DAMASCUS={center:[36.3015,33.5135],zoom:15.35,pitch:57,bearing:-22};
 const $=id=>document.getElementById(id);
 const map=new maplibregl.Map({container:'map',style:'https://tiles.openfreemap.org/styles/liberty',center:[36.29,33.52],zoom:12.1,pitch:34,bearing:-38,maxPitch:85,antialias:true,renderWorldCopies:false,attributionControl:true});
@@ -583,7 +584,6 @@ $('close-panel').addEventListener('click',()=>setTimeout(savePreferences,0));
 
 // تثبيت كتطبيق ويب تقدمي: تخزين ملفات الواجهة فقط، بينما تحتاج الخرائط وبياناتها إلى الإنترنت.
 if('serviceWorker' in navigator && location.protocol.startsWith('http')){
- window.addEventListener('load',()=>{
-  navigator.serviceWorker.register('./sw.js').catch(error=>console.warn('Service worker:',error));
- });
+ const registerSW=()=>navigator.serviceWorker.register('./sw.js').catch(error=>console.warn('Service worker:',error));
+ if(document.readyState==='complete')registerSW();else window.addEventListener('load',registerSW);
 }
