@@ -5,23 +5,46 @@ const map=new maplibregl.Map({container:'map',style:'https://tiles.openfreemap.o
 map.addControl(new maplibregl.NavigationControl({showCompass:false,visualizePitch:true}),'bottom-left');
 map.addControl(new maplibregl.ScaleControl({maxWidth:100,unit:'metric'}),'bottom-right');
 let timeMode='day',weatherMode='clear',trafficTimer=null,trafficFeatures=[],trafficSourceReady=false,treesReady=false;
-const originalLabelFields=new Map();
+const originalLabelFields=new Map(),originalLabelFonts=new Map();
 function setArabicMapLabels(enabled){
  (map.getStyle().layers||[]).forEach(layer=>{
   if(layer.type!=='symbol'||!layer.layout||!layer.layout['text-field'])return;
   const field=layer.layout['text-field'];
   if(!originalLabelFields.has(layer.id))originalLabelFields.set(layer.id,field);
+  if(layer.layout['text-font']&&!originalLabelFonts.has(layer.id))originalLabelFonts.set(layer.id,layer.layout['text-font']);
   if(enabled){
    const id=layer.id.toLowerCase();
    if(/label|place|poi|road|street|transport|transit|water|settlement|housenumber/.test(id)){
     map.setLayoutProperty(layer.id,'text-field',['coalesce',['get','name:ar'],['get','name_ar'],['get','name'],['get','name:en']]);
+    if(layer.layout['text-font'])map.setLayoutProperty(layer.id,'text-font',['Noto Sans Regular','Noto Sans Arabic UI Regular']);
    }
-  }else if(originalLabelFields.has(layer.id)){map.setLayoutProperty(layer.id,'text-field',originalLabelFields.get(layer.id));}
+  }else if(originalLabelFields.has(layer.id)){
+   map.setLayoutProperty(layer.id,'text-field',originalLabelFields.get(layer.id));
+   if(originalLabelFonts.has(layer.id))map.setLayoutProperty(layer.id,'text-font',originalLabelFonts.get(layer.id));
+  }
  });
 }
 function toast(s){const e=$('toast');e.textContent=s;e.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('show'),3000)}
 function findBuildingLayer(){return(map.getStyle().layers||[]).find(l=>/building/i.test(l.id+' '+(l['source-layer']||''))&&l.type==='fill')}
-function addBuildings(){if(map.getLayer('damascus-3d'))return;const l=findBuildingLayer();if(!l){toast('طبقة المباني غير متاحة حالياً في هذا النطاق');return;}map.addLayer({id:'damascus-3d',type:'fill-extrusion',source:l.source,'source-layer':l['source-layer'],minzoom:12.3,filter:['!=',['get','hide_3d'],true],paint:{'fill-extrusion-color':['interpolate',['linear'],['coalesce',['to-number',['get','render_height']],['to-number',['get','height']],8],0,'#ded4c0',18,'#c9b99c',55,'#ad987a',120,'#89785f'],'fill-extrusion-height':['interpolate',['linear'],['zoom'],12.3,0,['coalesce',['to-number',['get','render_height']],['to-number',['get','height']],8]],'fill-extrusion-base':['coalesce',['to-number',['get','render_min_height']],['to-number',['get','min_height']],0],'fill-extrusion-opacity':.97,'fill-extrusion-vertical-gradient':true}},l.id);enableBuildingInspection()}
+function buildingHeightExpression(){
+ return ['coalesce',['to-number',['get','render_height']],['to-number',['get','height']],['*',['to-number',['coalesce',['get','building:levels'],['get','levels']]],3.2],8];
+}
+function buildingBaseExpression(){
+ return ['coalesce',['to-number',['get','render_min_height']],['to-number',['get','min_height']],['*',['to-number',['get','building:min_level']],3.2],0];
+}
+function addBuildings(){
+ if(map.getLayer('damascus-3d'))return;
+ const l=findBuildingLayer();
+ if(!l){toast('طبقة المباني غير متاحة حالياً في هذا النطاق');return;}
+ const height=buildingHeightExpression();
+ map.addLayer({id:'damascus-3d',type:'fill-extrusion',source:l.source,'source-layer':l['source-layer'],minzoom:12.3,filter:['!=',['get','hide_3d'],true],paint:{
+  'fill-extrusion-color':['interpolate',['linear'],height,0,'#ded4c0',18,'#c9b99c',55,'#ad987a',120,'#89785f'],
+  'fill-extrusion-height':height,
+  'fill-extrusion-base':buildingBaseExpression(),
+  'fill-extrusion-opacity':.97,'fill-extrusion-vertical-gradient':true
+ }},l.id);
+ enableBuildingInspection();
+}
 async function loadTrees(){
  if(treesReady){['damascus-trees','damascus-parks'].forEach(id=>{if(map.getLayer(id))map.setLayoutProperty(id,'visibility','visible')});return;}
  toast('جارٍ تحميل الحدائق والأشجار من OpenStreetMap…');
@@ -54,7 +77,27 @@ function setTime(v){timeMode=v;document.querySelectorAll('[data-time]').forEach(
 function setWeather(v){weatherMode=v;document.querySelectorAll('[data-weather]').forEach(b=>b.classList.toggle('active',b.dataset.weather===v));$('weather').className=v==='clear'?'':v;if(v==='fog')map.setFog({color:'#d8dfdf','high-color':'#eef0ed','horizon-blend':.92,'space-color':'#cbd2d1'});else setTime(timeMode)}
 // The moving vehicle dots below are decorative animation, never live traffic data.
 async function loadTraffic(){if(trafficSourceReady){['traffic-lines','traffic-dots'].forEach(id=>{if(map.getLayer(id))map.setLayoutProperty(id,'visibility','visible')});startTraffic();return;}toast('جارٍ تحميل شبكة الطرق من OpenStreetMap…');const[w,s,e,n]=[36.20,33.46,36.36,33.58],q=`[out:json][timeout:20];(way[highway~"^(motorway|trunk|primary|secondary|tertiary|residential)$"](${s},${w},${n},${e}););out geom;`;try{const r=await fetch('https://overpass-api.de/api/interpreter',{method:'POST',body:q});if(!r.ok)throw Error('Overpass');const d=await r.json();trafficFeatures=d.elements.filter(x=>x.geometry&&x.geometry.length>5).slice(0,140).map((road,i)=>({type:'Feature',properties:{i},geometry:{type:'LineString',coordinates:road.geometry.map(p=>[p.lon,p.lat])}}));map.addSource('traffic-lines',{type:'geojson',data:{type:'FeatureCollection',features:trafficFeatures}});map.addLayer({id:'traffic-lines',type:'line',source:'traffic-lines',paint:{'line-color':'#d7a65c','line-width':1.3,'line-opacity':.32}});map.addSource('traffic-dots',{type:'geojson',data:{type:'FeatureCollection',features:[]}});map.addLayer({id:'traffic-dots',type:'circle',source:'traffic-dots',paint:{'circle-radius':3.2,'circle-color':'#ffe1a3','circle-stroke-width':1,'circle-stroke-color':'#604a2e'}});trafficSourceReady=true;startTraffic();toast('تم تحميل الطرق؛ حركة المركبات تجريبية وليست مرورية مباشرة.')}catch(err){console.warn(err);toast('تعذّر تحميل الطرق الآن؛ جرّب لاحقاً')}}
-function startTraffic(){if(trafficTimer)clearInterval(trafficTimer);let t=0;trafficTimer=setInterval(()=>{t+=.012;const dots=[];trafficFeatures.slice(0,55).forEach((f,i)=>{const c=f.geometry.coordinates;if(c.length<2)return;const p=((t*(.18+(i%7)*.025)+i*.137)%1)*(c.length-1),k=Math.floor(p),a=p-k,A=c[k],B=c[Math.min(k+1,c.length-1)];dots.push({type:'Feature',geometry:{type:'Point',coordinates:[A[0]+(B[0]-A[0])*a,A[1]+(B[1]-A[1])*a]},properties:{}})});map.getSource('traffic-dots')?.setData({type:'FeatureCollection',features:dots})},70)}
+function startTraffic(){
+ if(trafficTimer)clearInterval(trafficTimer);
+ if(document.hidden||!trafficSourceReady)return;
+ let t=0;
+ trafficTimer=setInterval(()=>{
+  if(document.hidden||!map.getSource('traffic-dots'))return;
+  t+=.025;
+  const dots=[];
+  trafficFeatures.slice(0,42).forEach((f,i)=>{
+   const c=f.geometry.coordinates;if(c.length<2)return;
+   const p=((t*(.18+(i%7)*.025)+i*.137)%1)*(c.length-1),k=Math.floor(p),a=p-k,A=c[k],B=c[Math.min(k+1,c.length-1)];
+   dots.push({type:'Feature',geometry:{type:'Point',coordinates:[A[0]+(B[0]-A[0])*a,A[1]+(B[1]-A[1])*a]},properties:{}});
+  });
+  map.getSource('traffic-dots').setData({type:'FeatureCollection',features:dots});
+ },240);
+}
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden){if(trafficTimer)clearInterval(trafficTimer);trafficTimer=null;}
+ else if(trafficSourceReady&&$('traffic')?.checked)startTraffic();
+});
+
 
 // مبنى قابل للاستكشاف: تحديد الكتلة ثلاثية الأبعاد وإظهار بياناتها المتاحة.
 function clearSelectedBuilding(){
@@ -69,15 +112,23 @@ function showBuildingDetails(feature,lngLat){
  const props=feature.properties||{};
  const title=firstText(props,['name:ar','name_ar','name','addr:housename'])||'مبنى في دمشق';
  const rawHeight=Number(props.render_height??props.height);
- const levels=Number(props['building:levels']??props.levels);
- const height=Number.isFinite(rawHeight)&&rawHeight>0?`${Math.round(rawHeight)} متر`:(Number.isFinite(levels)&&levels>0?`نحو ${Math.round(levels*3.2)} متر (${levels} طوابق تقريباً)`:'غير متوفر في بيانات الخريطة');
+ const rawLevels=props['building:levels']??props.levels;
+ const levels=Number(rawLevels);
+ const hasHeight=Number.isFinite(rawHeight)&&rawHeight>0;
+ const hasLevels=Number.isFinite(levels)&&levels>0;
+ const estimatedHeight=hasLevels?levels*3.2:8;
+ const displayHeight=hasHeight?rawHeight:estimatedHeight;
+ const height=hasHeight?`${Math.round(rawHeight)} متر (مسجّل)`:(hasLevels?`نحو ${Math.round(estimatedHeight)} متر (${levels} طوابق تقديرياً)`:'نحو 8 أمتار (قيمة افتراضية لعرض المجسم)');
+ const rawBase=Number(props.render_min_height??props.min_height);
+ const minLevel=Number(props['building:min_level']);
+ const base=Number.isFinite(rawBase)&&rawBase>=0?rawBase:(Number.isFinite(minLevel)&&minLevel>0?minLevel*3.2:0);
  const kind=firstText(props,['building','building:use','type']);
  const street=firstText(props,['addr:street','addr:place']);
  clearSelectedBuilding();
  if(feature.geometry&&feature.geometry.type&&map.getSource('damascus-selected-building')===undefined){
   try{
-   map.addSource('damascus-selected-building',{type:'geojson',data:{type:'FeatureCollection',features:[{type:'Feature',geometry:feature.geometry,properties:{height:Number.isFinite(rawHeight)&&rawHeight>0?rawHeight:(Number.isFinite(levels)&&levels>0?levels*3.2:10)}}]}});
-   map.addLayer({id:'damascus-selected-building',type:'fill-extrusion',source:'damascus-selected-building',paint:{'fill-extrusion-color':'#e5bd78','fill-extrusion-height':['get','height'],'fill-extrusion-base':0,'fill-extrusion-opacity':.96,'fill-extrusion-vertical-gradient':true}});
+   map.addSource('damascus-selected-building',{type:'geojson',data:{type:'FeatureCollection',features:[{type:'Feature',geometry:feature.geometry,properties:{height:displayHeight,base}}]}});
+   map.addLayer({id:'damascus-selected-building',type:'fill-extrusion',source:'damascus-selected-building',paint:{'fill-extrusion-color':'#e5bd78','fill-extrusion-height':['get','height'],'fill-extrusion-base':['get','base'],'fill-extrusion-opacity':.96,'fill-extrusion-vertical-gradient':true}});
   }catch(err){console.warn('Building highlight:',err);}
  }
  const root=document.createElement('div');root.className='building-card';root.dir='rtl';
@@ -94,7 +145,11 @@ function enableBuildingInspection(){
  map.on('mouseleave','damascus-3d',()=>{map.getCanvas().style.cursor=''});
 }
 
-map.on('load',()=>{setArabicMapLabels(true);addBuildings();addLandmarks();setLandmarkModels(true);setTime('day');toast('أهلاً بك في دمشق ثلاثية الأبعاد');});map.on('error',e=>{if(e.error)console.warn('Map:',e.error.message)});
+map.on('load',()=>{
+ setArabicMapLabels(true);addBuildings();addLandmarks();setLandmarkModels(true);setTime('day');
+ restorePreferences();
+ toast('أهلاً بك في دمشق ثلاثية الأبعاد');
+});map.on('error',e=>{if(e.error)console.warn('Map:',e.error.message)});
 document.querySelectorAll('[data-time]').forEach(b=>b.addEventListener('click',()=>setTime(b.dataset.time)));document.querySelectorAll('[data-weather]').forEach(b=>b.addEventListener('click',()=>setWeather(b.dataset.weather)));
 $('menu-toggle').onclick=()=>{const closed=$('panel').classList.toggle('closed');$('menu-toggle').setAttribute('aria-expanded',String(!closed));};$('close-panel').onclick=()=>{$('panel').classList.add('closed');$('menu-toggle').setAttribute('aria-expanded','false');};$('zoom-in').onclick=()=>map.zoomIn();$('zoom-out').onclick=()=>map.zoomOut();$('north').onclick=()=>map.easeTo({bearing:0,duration:700});$('locate').onclick=()=>map.flyTo({...DAMASCUS,duration:1500});
 $('buildings').onchange=e=>{if(map.getLayer('damascus-3d'))map.setLayoutProperty('damascus-3d','visibility',e.target.checked?'visible':'none');else if(e.target.checked)addBuildings()};$('labels').onchange=e=>(map.getStyle().layers||[]).filter(l=>/label|place|poi/i.test(l.id)).forEach(l=>{try{map.setLayoutProperty(l.id,'visibility',e.target.checked?'visible':'none')}catch(_){}});$('arabic-labels').onchange=e=>{setArabicMapLabels(e.target.checked);toast(e.target.checked?'تم تفضيل الأسماء العربية عند توفرها':'تمت استعادة تسميات الخريطة الأصلية')};$('trees').onchange=e=>{if(e.target.checked)loadTrees();else ['damascus-trees','damascus-parks'].forEach(id=>{if(map.getLayer(id))map.setLayoutProperty(id,'visibility','none')})};$('landmarks').onchange=e=>['damascus-landmark-points','damascus-landmark-labels'].forEach(id=>{if(map.getLayer(id))map.setLayoutProperty(id,'visibility',e.target.checked?'visible':'none')});$('landmark-models').onchange=e=>{setLandmarkModels(e.target.checked);toast(e.target.checked?'تم إظهار المجسمات الإرشادية ثلاثية الأبعاد':'تم إخفاء المجسمات ثلاثية الأبعاد')};$('terrain').onchange=e=>{setTerrain(e.target.checked);toast(e.target.checked?'تم تفعيل تضاريس الارتفاعات':'تم إيقاف التضاريس')};$('hillshade').onchange=e=>setHillshade(e.target.checked);$('traffic').onchange=e=>{if(e.target.checked)loadTraffic();else{clearInterval(trafficTimer);trafficTimer=null;['traffic-dots','traffic-lines'].forEach(id=>{if(map.getLayer(id))map.setLayoutProperty(id,'visibility','none')})}};
@@ -256,14 +311,66 @@ function addLandmarks(){
  const features=landmarkFeatures.filter(x=>Number.isFinite(x[1])).map(x=>({type:'Feature',geometry:{type:'Point',coordinates:[x[1],x[2]]},properties:{name:x[0],description:x[3]}}));
  map.addSource('damascus-landmarks',{type:'geojson',data:{type:'FeatureCollection',features}});
  map.addLayer({id:'damascus-landmark-points',type:'circle',source:'damascus-landmarks',paint:{'circle-radius':['interpolate',['linear'],['zoom'],11,3,16,6],'circle-color':'#d5b477','circle-stroke-color':'#27251f','circle-stroke-width':1.5}});
- map.addLayer({id:'damascus-landmark-labels',type:'symbol',source:'damascus-landmarks',minzoom:13.2,layout:{'text-field':['get','name'],'text-font':['Noto Sans Regular'], 'text-size':['interpolate',['linear'],['zoom'],13,12,17,15],'text-offset':[0,1.15],'text-anchor':'top','text-allow-overlap':false},paint:{'text-color':'#fff4dc','text-halo-color':'#27251f','text-halo-width':2.2}});
+ map.addLayer({id:'damascus-landmark-labels',type:'symbol',source:'damascus-landmarks',minzoom:13.2,layout:{'text-field':['get','name'],'text-font':['Noto Sans Arabic UI Regular','Noto Sans Regular'], 'text-size':['interpolate',['linear'],['zoom'],13,12,17,15],'text-offset':[0,1.15],'text-anchor':'top','text-allow-overlap':false},paint:{'text-color':'#fff4dc','text-halo-color':'#27251f','text-halo-width':2.2}});
  map.on('click','damascus-landmark-points',e=>{const f=e.features&&e.features[0];if(!f)return;const p=placesByLandmark[f.properties.name];if(p)map.flyTo({...p,duration:1450});const box=document.createElement('div');box.dir='rtl';box.className='landmark-popup';const title=document.createElement('strong');title.textContent=f.properties.name;const desc=document.createElement('p');desc.textContent=f.properties.description;box.append(title,desc);new maplibregl.Popup({closeButton:true,offset:12,maxWidth:'260px'}).setLngLat(f.geometry.coordinates).setDOMContent(box).addTo(map)});
  map.on('mouseenter','damascus-landmark-points',()=>map.getCanvas().style.cursor='pointer');map.on('mouseleave','damascus-landmark-points',()=>map.getCanvas().style.cursor='');
 }
 const cameraModes={top:{pitch:0,bearing:0,zoom:14.2},iso:{pitch:62,bearing:-18,zoom:13.8},street:{pitch:78,bearing:-18,zoom:15.2}};
 document.querySelectorAll('[data-camera]').forEach(b=>b.addEventListener('click',()=>{const c=cameraModes[b.dataset.camera];if(!c)return;document.querySelectorAll('[data-camera]').forEach(x=>x.classList.toggle('active',x===b));map.easeTo({...c,duration:1100})}));
-$('search-form').addEventListener('submit',async e=>{e.preventDefault();const q=$('search-input').value.trim();if(!q)return;try{const u='https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&bounded=1&viewbox=36.18,33.60,36.39,33.43&q='+encodeURIComponent(q+', Damascus, Syria'),r=await fetch(u),d=await r.json();if(d[0])map.flyTo({center:[+d[0].lon,+d[0].lat],zoom:16.5,pitch:65,duration:1600});else toast('لم نعثر على المكان داخل دمشق')}catch(_){toast('البحث غير متاح حالياً')}});
+$('search-form').addEventListener('submit',async e=>{
+ e.preventDefault();
+ const input=$('search-input'),button=e.currentTarget.querySelector('button'),q=input.value.trim();
+ if(!q)return;
+ const oldLabel=button.textContent;button.disabled=true;button.textContent='…';input.setAttribute('aria-busy','true');
+ const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),12000);
+ try{
+  const params=new URLSearchParams({format:'jsonv2',limit:'6',bounded:'1',viewbox:'36.18,33.60,36.39,33.43',q:q+', Damascus, Syria'});
+  const response=await fetch('https://nominatim.openstreetmap.org/search?'+params.toString(),{headers:{'Accept-Language':'ar'},signal:controller.signal});
+  if(!response.ok)throw new Error('Search unavailable');
+  const results=await response.json();
+  const hit=results.find(x=>{const lat=Number(x.lat),lon=Number(x.lon);return Number.isFinite(lat)&&Number.isFinite(lon)&&lat>=33.43&&lat<=33.60&&lon>=36.18&&lon<=36.39;});
+  if(!hit){toast('لم نعثر على هذا المكان ضمن نطاق دمشق');return;}
+  map.flyTo({center:[Number(hit.lon),Number(hit.lat)],zoom:16.5,pitch:65,bearing:-18,duration:1600});
+  toast('تم العثور على: '+(hit.name||hit.display_name?.split(',')[0]||q));
+ }catch(error){console.warn('Place search:',error);toast(error.name==='AbortError'?'انتهت مهلة البحث؛ حاول مجدداً':'البحث غير متاح حالياً')}
+ finally{clearTimeout(timeout);button.disabled=false;button.textContent=oldLabel;input.removeAttribute('aria-busy')}
+});
 
+
+// حفظ اختيارات الزائر محلياً على جهازه لاستعادة إعدادات المشهد عند العودة.
+const PREF_KEY='damascus3d.preferences.v1';
+function savePreferences(){
+ try{
+  const checked=id=>Boolean($(id)?.checked);
+  const active=(selector)=>document.querySelector(selector+'.active')?.dataset?.[selector.includes('time')?'time':selector.includes('weather')?'weather':'camera']||null;
+  const data={
+   switches:{buildings:checked('buildings'),labels:checked('labels'),'arabic-labels':checked('arabic-labels'),trees:checked('trees'),landmarks:checked('landmarks'),'landmark-models':checked('landmark-models'),terrain:checked('terrain'),hillshade:checked('hillshade'),traffic:checked('traffic')},
+   time:document.querySelector('[data-time].active')?.dataset.time||'day',
+   weather:document.querySelector('[data-weather].active')?.dataset.weather||'clear',
+   camera:document.querySelector('[data-camera].active')?.dataset.camera||'iso',
+   panelClosed:$('panel').classList.contains('closed')
+  };
+  localStorage.setItem(PREF_KEY,JSON.stringify(data));
+ }catch(error){console.warn('Preferences could not be saved:',error)}
+}
+function restorePreferences(){
+ try{
+  const raw=localStorage.getItem(PREF_KEY);if(!raw)return;
+  const data=JSON.parse(raw);if(!data||typeof data!=='object')return;
+  Object.entries(data.switches||{}).forEach(([id,value])=>{
+   const el=$(id);if(!el||typeof value!=='boolean')return;
+   el.checked=value;el.dispatchEvent(new Event('change',{bubbles:true}));
+  });
+  if(['day','evening','night'].includes(data.time))document.querySelector(`[data-time="${data.time}"]`)?.click();
+  if(['clear','rain','snow','fog'].includes(data.weather))document.querySelector(`[data-weather="${data.weather}"]`)?.click();
+  if(['top','iso','street'].includes(data.camera))document.querySelector(`[data-camera="${data.camera}"]`)?.click();
+  if(data.panelClosed){$('panel').classList.add('closed');$('menu-toggle').setAttribute('aria-expanded','false')}
+ }catch(error){console.warn('Saved preferences were ignored:',error)}
+}
+document.addEventListener('change',event=>{if(event.target.matches('.switch input'))savePreferences()});
+document.querySelectorAll('[data-time],[data-weather],[data-camera],[data-place]').forEach(button=>button.addEventListener('click',()=>setTimeout(savePreferences,0)));
+$('menu-toggle').addEventListener('click',()=>setTimeout(savePreferences,0));
+$('close-panel').addEventListener('click',()=>setTimeout(savePreferences,0));
 
 // تثبيت كتطبيق ويب تقدمي: تخزين ملفات الواجهة فقط، بينما تحتاج الخرائط وبياناتها إلى الإنترنت.
 if('serviceWorker' in navigator && location.protocol.startsWith('http')){
