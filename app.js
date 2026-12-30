@@ -44,6 +44,13 @@ async function requestOverpass(query,timeoutMs=30000){
  throw lastError||new Error('No Overpass endpoint available');
 }
 function toast(s){const e=$('toast');e.textContent=s;e.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('show'),3000)}
+let destinationMarker=null;
+function markDestination(coordinates,label='الموقع المحدد'){
+ if(destinationMarker)destinationMarker.remove();
+ const el=document.createElement('div');el.className='destination-marker';el.setAttribute('role','img');el.setAttribute('aria-label',label);
+ destinationMarker=new maplibregl.Marker({element:el,anchor:'bottom'}).setLngLat(coordinates).addTo(map);
+}
+function clearDestination(){if(destinationMarker){destinationMarker.remove();destinationMarker=null}}
 function findBuildingLayer(){return(map.getStyle().layers||[]).find(l=>/building/i.test(l.id+' '+(l['source-layer']||''))&&l.type==='fill')}
 function buildingHeightExpression(){
  return ['coalesce',['to-number',['get','render_height']],['to-number',['get','height']],['*',['to-number',['coalesce',['get','building:levels'],['get','levels']]],3.2],8];
@@ -101,15 +108,15 @@ function buildingColorExpression(mode=timeMode){
  };
  return ['interpolate',['linear'],buildingHeightExpression(),...palettes[mode].flat()];
 }
-function setTime(v){
- timeMode=v;document.querySelectorAll('[data-time]').forEach(b=>b.classList.toggle('active',b.dataset.time===v));
- const s=atmos[v];
- try{
-  map.setFog({color:s.fog,'high-color':s.high,'horizon-blend':v==='night'?.25:.7,'space-color':s.space,'star-intensity':s.stars});
-  if(map.getLayer('damascus-3d'))map.setPaintProperty('damascus-3d','fill-extrusion-color',buildingColorExpression(v));
- }catch(e){console.warn(e)}
+function applyAtmosphere(){
+ const s=atmos[timeMode];
+ const fog=weatherMode==='fog'
+  ?{color:'#d8dfdf','high-color':'#eef0ed','horizon-blend':.92,'space-color':'#cbd2d1','star-intensity':0}
+  :{color:s.fog,'high-color':s.high,'horizon-blend':timeMode==='night'?.25:.7,'space-color':s.space,'star-intensity':s.stars};
+ try{map.setFog(fog);if(map.getLayer('damascus-3d'))map.setPaintProperty('damascus-3d','fill-extrusion-color',buildingColorExpression(timeMode));}catch(e){console.warn('Atmosphere:',e)}
 }
-function setWeather(v){weatherMode=v;document.querySelectorAll('[data-weather]').forEach(b=>b.classList.toggle('active',b.dataset.weather===v));$('weather').className=v==='clear'?'':v;if(v==='fog')map.setFog({color:'#d8dfdf','high-color':'#eef0ed','horizon-blend':.92,'space-color':'#cbd2d1'});else setTime(timeMode)}
+function setTime(v){timeMode=v;document.querySelectorAll('[data-time]').forEach(b=>b.classList.toggle('active',b.dataset.time===v));applyAtmosphere()}
+function setWeather(v){weatherMode=v;document.querySelectorAll('[data-weather]').forEach(b=>b.classList.toggle('active',b.dataset.weather===v));$('weather').className=v==='clear'?'':v;applyAtmosphere()}
 // The moving vehicle dots below are decorative animation, never live traffic data.
 async function loadTraffic(){if(trafficSourceReady){['traffic-lines','traffic-dots'].forEach(id=>{if(map.getLayer(id))map.setLayoutProperty(id,'visibility','visible')});startTraffic();return;}toast('جارٍ تحميل شبكة الطرق من OpenStreetMap…');const[w,s,e,n]=[36.20,33.46,36.36,33.58],q=`[out:json][timeout:20];(way[highway~"^(motorway|trunk|primary|secondary|tertiary|residential)$"](${s},${w},${n},${e}););out geom;`;try{const d=await requestOverpass(q,28000);trafficFeatures=d.elements.filter(x=>x.geometry&&x.geometry.length>5).slice(0,140).map((road,i)=>({type:'Feature',properties:{i},geometry:{type:'LineString',coordinates:road.geometry.map(p=>[p.lon,p.lat])}}));map.addSource('traffic-lines',{type:'geojson',data:{type:'FeatureCollection',features:trafficFeatures}});map.addLayer({id:'traffic-lines',type:'line',source:'traffic-lines',paint:{'line-color':'#d7a65c','line-width':1.3,'line-opacity':.32}});map.addSource('traffic-dots',{type:'geojson',data:{type:'FeatureCollection',features:[]}});map.addLayer({id:'traffic-dots',type:'circle',source:'traffic-dots',paint:{'circle-radius':3.2,'circle-color':'#ffe1a3','circle-stroke-width':1,'circle-stroke-color':'#604a2e'}});trafficSourceReady=true;
  const visible=$('traffic').checked;
@@ -193,9 +200,54 @@ map.on('load',()=>{
  restorePreferences();
  toast('أهلاً بك في دمشق ثلاثية الأبعاد');
 });map.on('error',e=>{if(e.error)console.warn('Map:',e.error.message)});
+document.addEventListener('keydown',event=>{
+ if(event.key==='Escape'){
+  if(measuring)setMeasuring(false);
+  document.querySelectorAll('.maplibregl-popup-close-button').forEach(button=>button.click());
+  if(!$('panel').classList.contains('closed')&&window.innerWidth<650){$('panel').classList.add('closed');$('menu-toggle').setAttribute('aria-expanded','false');savePreferences();}
+ }
+ if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='k'){
+  event.preventDefault();$('search-input').focus();
+ }
+});
 document.querySelectorAll('[data-time]').forEach(b=>b.addEventListener('click',()=>setTime(b.dataset.time)));document.querySelectorAll('[data-weather]').forEach(b=>b.addEventListener('click',()=>setWeather(b.dataset.weather)));
-$('menu-toggle').onclick=()=>{const closed=$('panel').classList.toggle('closed');$('menu-toggle').setAttribute('aria-expanded',String(!closed));};$('close-panel').onclick=()=>{$('panel').classList.add('closed');$('menu-toggle').setAttribute('aria-expanded','false');};$('zoom-in').onclick=()=>map.zoomIn();$('zoom-out').onclick=()=>map.zoomOut();$('north').onclick=()=>map.easeTo({bearing:0,duration:700});$('locate').onclick=()=>map.flyTo({...DAMASCUS,duration:1500});
+$('menu-toggle').onclick=()=>{const closed=$('panel').classList.toggle('closed');$('menu-toggle').setAttribute('aria-expanded',String(!closed));};$('close-panel').onclick=()=>{$('panel').classList.add('closed');$('menu-toggle').setAttribute('aria-expanded','false');};$('zoom-in').onclick=()=>map.zoomIn();$('zoom-out').onclick=()=>map.zoomOut();$('north').onclick=()=>map.easeTo({bearing:0,duration:700});$('locate').onclick=()=>{clearDestination();document.querySelectorAll('[data-place],[data-neighborhood]').forEach(b=>b.classList.remove('active'));map.flyTo({...DAMASCUS,duration:1500});toast('العودة إلى المشهد العام لدمشق')};
 $('buildings').onchange=e=>{if(map.getLayer('damascus-3d'))map.setLayoutProperty('damascus-3d','visibility',e.target.checked?'visible':'none');else if(e.target.checked)addBuildings()};$('labels').onchange=e=>(map.getStyle().layers||[]).filter(l=>l.type==='symbol'&&!/^damascus-/.test(l.id)).forEach(l=>{try{map.setLayoutProperty(l.id,'visibility',e.target.checked?'visible':'none')}catch(_){}});$('arabic-labels').onchange=e=>{setArabicMapLabels(e.target.checked);toast(e.target.checked?'تم تفضيل الأسماء العربية عند توفرها':'تمت استعادة تسميات الخريطة الأصلية')};$('trees').onchange=e=>{if(e.target.checked)loadTrees();else ['damascus-trees','damascus-parks'].forEach(id=>{if(map.getLayer(id))map.setLayoutProperty(id,'visibility','none')})};$('landmarks').onchange=e=>['damascus-landmark-points','damascus-landmark-labels'].forEach(id=>{if(map.getLayer(id))map.setLayoutProperty(id,'visibility',e.target.checked?'visible':'none')});$('landmark-models').onchange=e=>{setLandmarkModels(e.target.checked);toast(e.target.checked?'تم إظهار المجسمات الإرشادية ثلاثية الأبعاد':'تم إخفاء المجسمات ثلاثية الأبعاد')};$('terrain').onchange=e=>{setTerrain(e.target.checked);toast(e.target.checked?'تم تفعيل تضاريس الارتفاعات':'تم إيقاف التضاريس')};$('hillshade').onchange=e=>setHillshade(e.target.checked);$('traffic').onchange=e=>{if(e.target.checked)loadTraffic();else{clearInterval(trafficTimer);trafficTimer=null;['traffic-dots','traffic-lines'].forEach(id=>{if(map.getLayer(id))map.setLayoutProperty(id,'visibility','none')})}};
+// أداة قياس مسافة مباشرة بين نقطتين يختارهما المستخدم على الخريطة.
+let measuring=false,measurePoints=[],measureMarkers=[];
+function distanceMeters(a,b){
+ const rad=value=>value*Math.PI/180,R=6371008.8;
+ const dLat=rad(b[1]-a[1]),dLon=rad(b[0]-a[0]),lat1=rad(a[1]),lat2=rad(b[1]);
+ const h=Math.sin(dLat/2)**2+Math.cos(lat1)*Math.cos(lat2)*Math.sin(dLon/2)**2;
+ return 2*R*Math.asin(Math.min(1,Math.sqrt(h)));
+}
+function formatDistance(m){return m>=1000?`${(m/1000).toFixed(2)} كم`:`${Math.round(m)} متر`}
+function clearMeasurement(){
+ measureMarkers.forEach(marker=>marker.remove());measureMarkers=[];measurePoints=[];
+ if(map.getLayer('damascus-measure-line'))map.removeLayer('damascus-measure-line');
+ if(map.getSource('damascus-measure-line'))map.removeSource('damascus-measure-line');
+}
+function setMeasuring(active){
+ measuring=Boolean(active);$('measure').classList.toggle('active',measuring);$('measure').setAttribute('aria-pressed',String(measuring));
+ map.getCanvas().style.cursor=measuring?'crosshair':'';
+ if(measuring){clearMeasurement();toast('اختر نقطة البداية ثم نقطة النهاية على الخريطة');}
+ else{clearMeasurement();toast('تم إيقاف قياس المسافة');}
+}
+map.on('click',event=>{
+ if(!measuring)return;
+ const point=[event.lngLat.lng,event.lngLat.lat];measurePoints.push(point);
+ const markerElement=document.createElement('div');markerElement.className='measure-marker';markerElement.textContent=measurePoints.length===1?'١':'٢';markerElement.setAttribute('aria-hidden','true');
+ measureMarkers.push(new maplibregl.Marker({element:markerElement,anchor:'center'}).setLngLat(point).addTo(map));
+ if(measurePoints.length===1){toast('تم تحديد نقطة البداية؛ اختر نقطة النهاية');return;}
+ const line={type:'Feature',geometry:{type:'LineString',coordinates:measurePoints},properties:{}};
+ map.addSource('damascus-measure-line',{type:'geojson',data:line});
+ map.addLayer({id:'damascus-measure-line',type:'line',source:'damascus-measure-line',paint:{'line-color':'#f0c879','line-width':3,'line-dasharray':[2,1],'line-opacity':.95}});
+ const distance=formatDistance(distanceMeters(measurePoints[0],measurePoints[1]));
+ toast(`المسافة المستقيمة بين النقطتين: ${distance}`);
+ measuring=false;$('measure').classList.remove('active');$('measure').setAttribute('aria-pressed','false');map.getCanvas().style.cursor='';
+});
+$('measure').addEventListener('click',()=>setMeasuring(!measuring));
+
 const places={
  umayyad:{name:'الجامع الأموي',center:[36.3067,33.5115],zoom:17.5,pitch:68,bearing:-24},
  hamidiyah:{name:'سوق الحميدية',center:[36.3052,33.5102],zoom:17.2,pitch:65,bearing:-18},
@@ -207,7 +259,7 @@ const places={
  hejaz:{name:'محطة الحجاز',center:[36.2990,33.5130],zoom:17.1,pitch:66,bearing:12},
  museum:{name:'المتحف الوطني',center:[36.2889,33.5134],zoom:16.8,pitch:62,bearing:-8}
 };
-document.querySelectorAll('[data-place]').forEach(b=>b.addEventListener('click',()=>{const p=places[b.dataset.place];if(!p)return;document.querySelectorAll('[data-place]').forEach(x=>x.classList.toggle('active',x===b));map.flyTo({...p,duration:1800});toast(`الانتقال إلى ${p.name}`);if(innerWidth<650){$('panel').classList.add('closed');$('menu-toggle').setAttribute('aria-expanded','false')}}));
+document.querySelectorAll('[data-place]').forEach(b=>b.addEventListener('click',()=>{const p=places[b.dataset.place];if(!p)return;document.querySelectorAll('[data-place]').forEach(x=>x.classList.toggle('active',x===b));markDestination(p.center,p.name);map.flyTo({...p,duration:1800});toast(`الانتقال إلى ${p.name}`);if(innerWidth<650){$('panel').classList.add('closed');$('menu-toggle').setAttribute('aria-expanded','false')}}));
 // Resolve neighborhood centers from OSM geocoding instead of hard-coding guessed coordinates.
 const neighborhoodCache=new Map();
 async function fetchWithTimeout(url,options={},timeoutMs=11000){
@@ -228,7 +280,9 @@ async function goToNeighborhood(name,button){
    if(!hit){toast('لم نعثر على موقع موثوق لهذا الحي ضمن حدود دمشق');return;}
    neighborhoodCache.set(name,hit);
   }
-  map.flyTo({center:[Number(hit.lon),Number(hit.lat)],zoom:15.8,pitch:64,bearing:-18,duration:1600});
+  const coordinates=[Number(hit.lon),Number(hit.lat)];
+  markDestination(coordinates,'حي '+name);
+  map.flyTo({center:coordinates,zoom:15.8,pitch:64,bearing:-18,duration:1600});
   toast('الانتقال إلى حي '+name);
   if(innerWidth<650){$('panel').classList.add('closed');$('menu-toggle').setAttribute('aria-expanded','false')};
  }catch(error){console.warn('Neighborhood search:',error);toast('تعذّر تحديد الحي حالياً؛ جرّب مرة أخرى');}
@@ -360,7 +414,7 @@ function addLandmarks(){
  map.addSource('damascus-landmarks',{type:'geojson',data:{type:'FeatureCollection',features}});
  map.addLayer({id:'damascus-landmark-points',type:'circle',source:'damascus-landmarks',paint:{'circle-radius':['interpolate',['linear'],['zoom'],11,3,16,6],'circle-color':'#d5b477','circle-stroke-color':'#27251f','circle-stroke-width':1.5}});
  map.addLayer({id:'damascus-landmark-labels',type:'symbol',source:'damascus-landmarks',minzoom:13.2,layout:{'text-field':['get','name'],'text-font':['Noto Sans Arabic UI Regular','Noto Sans Regular'], 'text-size':['interpolate',['linear'],['zoom'],13,12,17,15],'text-offset':[0,1.15],'text-anchor':'top','text-allow-overlap':false},paint:{'text-color':'#fff4dc','text-halo-color':'#27251f','text-halo-width':2.2}});
- map.on('click','damascus-landmark-points',e=>{const f=e.features&&e.features[0];if(!f)return;const p=placesByLandmark[f.properties.name];if(p)map.flyTo({...p,duration:1450});const box=document.createElement('div');box.dir='rtl';box.className='landmark-popup';const title=document.createElement('strong');title.textContent=f.properties.name;const desc=document.createElement('p');desc.textContent=f.properties.description;box.append(title,desc);new maplibregl.Popup({closeButton:true,offset:12,maxWidth:'260px'}).setLngLat(f.geometry.coordinates).setDOMContent(box).addTo(map)});
+ map.on('click','damascus-landmark-points',e=>{const f=e.features&&e.features[0];if(!f)return;const p=placesByLandmark[f.properties.name];if(p){markDestination(p.center,p.name);document.querySelectorAll('[data-place]').forEach(b=>b.classList.toggle('active',b.dataset.place&&places[b.dataset.place]===p));map.flyTo({...p,duration:1450});}const box=document.createElement('div');box.dir='rtl';box.className='landmark-popup';const title=document.createElement('strong');title.textContent=f.properties.name;const desc=document.createElement('p');desc.textContent=f.properties.description;box.append(title,desc);new maplibregl.Popup({closeButton:true,offset:12,maxWidth:'260px'}).setLngLat(f.geometry.coordinates).setDOMContent(box).addTo(map)});
  map.on('mouseenter','damascus-landmark-points',()=>map.getCanvas().style.cursor='pointer');map.on('mouseleave','damascus-landmark-points',()=>map.getCanvas().style.cursor='');
 }
 const cameraModes={top:{pitch:0,bearing:0,zoom:14.2},iso:{pitch:62,bearing:-18,zoom:13.8},street:{pitch:78,bearing:-18,zoom:15.2}};
@@ -377,7 +431,9 @@ $('search-form').addEventListener('submit',async e=>{
   const results=await response.json();
   const hit=results.find(x=>{const lat=Number(x.lat),lon=Number(x.lon);return Number.isFinite(lat)&&Number.isFinite(lon)&&lat>=33.43&&lat<=33.60&&lon>=36.18&&lon<=36.39;});
   if(!hit){toast('لم نعثر على هذا المكان ضمن نطاق دمشق');return;}
-  map.flyTo({center:[Number(hit.lon),Number(hit.lat)],zoom:16.5,pitch:65,bearing:-18,duration:1600});
+  const coordinates=[Number(hit.lon),Number(hit.lat)];
+  markDestination(coordinates,hit.name||q);
+  map.flyTo({center:coordinates,zoom:16.5,pitch:65,bearing:-18,duration:1600});
   toast('تم العثور على: '+(hit.name||hit.display_name?.split(',')[0]||q));
  }catch(error){console.warn('Place search:',error);toast(error.name==='AbortError'?'انتهت مهلة البحث؛ حاول مجدداً':'البحث غير متاح حالياً')}
  finally{button.disabled=false;button.textContent=oldLabel;input.removeAttribute('aria-busy')}
@@ -414,6 +470,16 @@ function restorePreferences(){
   if(data.panelClosed){$('panel').classList.add('closed');$('menu-toggle').setAttribute('aria-expanded','false')}
  }catch(error){console.warn('Saved preferences were ignored:',error)}
 }
+function resetPreferences(){
+ try{localStorage.removeItem(PREF_KEY)}catch(error){console.warn('Could not clear preferences:',error)}
+ const defaults={buildings:true,labels:true,'arabic-labels':true,trees:false,landmarks:true,'landmark-models':true,terrain:false,hillshade:false,traffic:false};
+ Object.entries(defaults).forEach(([id,value])=>{const input=$(id);if(input&&input.checked!==value){input.checked=value;input.dispatchEvent(new Event('change',{bubbles:true}))}});
+ document.querySelector('[data-time="day"]')?.click();document.querySelector('[data-weather="clear"]')?.click();document.querySelector('[data-camera="iso"]')?.click();
+ clearDestination();document.querySelectorAll('[data-place],[data-neighborhood]').forEach(b=>b.classList.remove('active'));
+ $('panel').classList.remove('closed');$('menu-toggle').setAttribute('aria-expanded','true');
+ map.flyTo({...DAMASCUS,duration:1300});savePreferences();toast('تمت إعادة إعدادات المشهد إلى الوضع الافتراضي');
+}
+$('reset-settings').addEventListener('click',resetPreferences);
 document.addEventListener('change',event=>{if(event.target.matches('.switch input'))savePreferences()});
 document.querySelectorAll('[data-time],[data-weather],[data-camera],[data-place]').forEach(button=>button.addEventListener('click',()=>setTimeout(savePreferences,0)));
 $('menu-toggle').addEventListener('click',()=>setTimeout(savePreferences,0));
