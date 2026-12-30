@@ -1,6 +1,6 @@
 'use strict';
 // ارفع رقم الإصدار عند كل تحديث لملفات الواجهة حتى لا تبقى نسخة قديمة عالقة على الهاتف.
-const CACHE_NAME = 'damascus-3d-shell-v10';
+const CACHE_NAME = 'damascus-3d-shell-v5-apple';
 const APP_FILES = ['./', './index.html', './style.css', './app.js', './manifest.webmanifest', './icon.svg'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(APP_FILES)).then(() => self.skipWaiting()));

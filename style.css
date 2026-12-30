@@ -158,3 +158,73 @@ html,body{min-height:100%;height:100%;height:100dvh}
  .location h1{font-size:28px}
  .bottom-hint{display:none}
 }
+
+/* ===== نسخة المدينة المصغّرة: واجهة فاتحة زجاجية على أسلوب خرائط Apple ===== */
+:root{color:#1d2b25;background:#e9f2e4}
+#map{background:#edf2e2;transition:filter .9s ease}
+.shade{display:none}
+.glass{background:rgba(255,255,255,.84);border:1px solid rgba(60,90,70,.12);box-shadow:0 10px 34px rgba(70,100,80,.20);backdrop-filter:blur(18px) saturate(1.4);-webkit-backdrop-filter:blur(18px) saturate(1.4)}
+.brand{color:#1d2b25}
+.mark{background:#34c759;color:#fff;box-shadow:0 4px 14px rgba(52,199,89,.4)}
+.brand small{color:#5f7a6a}
+.search{background:rgba(255,255,255,.88);border-color:rgba(60,90,70,.14);box-shadow:0 8px 26px rgba(70,100,80,.16)}
+.search span{color:#34a853}
+.search input{color:#1d2b25}
+.search input::placeholder{color:#8aa294}
+.search button,.icon{color:#2c4a3a}
+.location{color:#1d2b25;text-shadow:0 1px 0 rgba(255,255,255,.85),0 2px 18px rgba(255,255,255,.75)}
+.location .eyebrow{color:#4c7a5e}
+.location p{color:#42584c}
+.panel{color:#1d2b25;border-radius:24px}
+.panel-head .eyebrow{color:#5f7a6a}
+.section-title{color:#4c7a5e}
+.segments button,.weather-options button,.places-grid button,.neighborhood-grid button{background:rgba(240,247,238,.9);border-color:rgba(60,90,70,.14);color:#2c4a3a}
+.segments button.active,.weather-options button.active,.places-grid button.active{background:#34c759;border-color:#34c759;color:#fff;box-shadow:none}
+.places-grid button:hover,.neighborhood-grid button:hover{background:#e2f2df;border-color:#7cc98c}
+.switch{color:#2c4a3a;border-bottom-color:rgba(60,90,70,.10)}
+.switch i{background:#cfd8cf}
+.switch input:checked+i{background:#34c759}
+.switch input:checked+i:after{background:#fff}
+.note{color:#5c7264}
+.attribution{color:#7d9384}
+.neighborhood-note{color:#7d9384}
+.building-help{color:#5c7264}
+.reset-settings{background:rgba(240,247,238,.9);border:1px solid rgba(60,90,70,.16);color:#2c4a3a;border-radius:10px;padding:9px 12px;font:inherit;font-size:12px;cursor:pointer;width:100%;margin-top:12px}
+.map-controls button{background:rgba(255,255,255,.9);border-color:rgba(60,90,70,.14);color:#2c4a3a;box-shadow:0 6px 20px rgba(70,100,80,.18)}
+.map-controls button.active{background:#34c759;color:#fff}
+.bottom-hint{color:#42584c;text-shadow:0 1px 0 rgba(255,255,255,.9)}
+.bottom-hint span{color:#34a853}
+#toast{background:rgba(255,255,255,.94);border-color:rgba(60,90,70,.16);color:#234033;box-shadow:0 10px 30px rgba(70,100,80,.22)}
+.maplibregl-ctrl-attrib{background:rgba(255,255,255,.75)!important;color:#5c7264!important}
+.maplibregl-ctrl-attrib a{color:#2c6e49!important}
+.maplibregl-popup-content{border-radius:14px;box-shadow:0 12px 34px rgba(70,100,80,.25)}
+.cloud-layer{opacity:.55;mix-blend-mode:normal}
+.cloud-layer i{background:rgba(72,92,84,.30);filter:blur(26px)}
+button:focus-visible,a:focus-visible,input:focus-visible{outline-color:#34c759}
+.loader{position:fixed;z-index:50;inset:0;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;padding:34px 30px;background:linear-gradient(180deg,#dfe9f2,#eef2e4);color:#27435c;transition:opacity .7s}
+.loader b{font-size:clamp(34px,7vw,58px);font-weight:800}
+.loader span{font-size:13px;color:#5c7264}
+.loader i{display:block;width:min(320px,70vw);height:4px;border-radius:4px;background:linear-gradient(90deg,#34c759 40%,rgba(52,199,89,.18) 40%)}
+.loader.done{opacity:0;pointer-events:none}
+.tiltshift{position:absolute;z-index:1;inset:0;pointer-events:none}
+.tiltshift:before,.tiltshift:after{content:"";position:absolute;left:0;right:0;height:13%;backdrop-filter:blur(2.5px);-webkit-backdrop-filter:blur(2.5px)}
+.tiltshift:before{top:0;-webkit-mask-image:linear-gradient(180deg,#000,transparent);mask-image:linear-gradient(180deg,#000,transparent)}
+.tiltshift:after{bottom:0;-webkit-mask-image:linear-gradient(0deg,#000,transparent);mask-image:linear-gradient(0deg,#000,transparent)}
+body[data-time="evening"] #map{filter:saturate(1.18) sepia(.20) hue-rotate(-9deg) brightness(1.03)}
+body[data-time="night"] #map{filter:brightness(.68) saturate(.82) hue-rotate(14deg)}
+body[data-time="night"] .location{color:#fff;text-shadow:0 2px 18px rgba(10,16,40,.8)}
+body[data-time="night"] .location p,body[data-time="night"] .location .eyebrow{color:#d7e2f5}
+body[data-time="evening"] .location{text-shadow:0 1px 0 rgba(255,240,220,.9),0 2px 20px rgba(255,220,190,.8)}
+.birds{position:absolute;z-index:2;inset:0;overflow:hidden;pointer-events:none}
+.birds span{position:absolute;top:14%;left:-6%;width:22px;height:10px;opacity:.75;animation:bird-fly 46s linear infinite}
+.birds span:before,.birds span:after{content:"";position:absolute;top:4px;width:11px;height:6px;border-top:2.5px solid #3d5147;border-radius:50%}
+.birds span:before{left:0;transform:rotate(24deg);animation:flap-l .7s ease-in-out infinite alternate}
+.birds span:after{right:0;transform:rotate(-24deg);animation:flap-r .7s ease-in-out infinite alternate}
+.birds span:nth-child(2){top:19%;animation-duration:58s;animation-delay:-18s;transform:scale(.75)}
+.birds span:nth-child(3){top:11%;animation-duration:52s;animation-delay:-33s;transform:scale(.6)}
+.birds span:nth-child(4){top:24%;animation-duration:64s;animation-delay:-8s;transform:scale(.85)}
+.birds span:nth-child(5){top:16%;animation-duration:49s;animation-delay:-42s;transform:scale(.55)}
+@keyframes bird-fly{from{left:-6%;translate:0 0}50%{translate:0 -26px}to{left:106%;translate:0 8px}}
+@keyframes flap-l{from{transform:rotate(38deg)}to{transform:rotate(6deg)}}
+@keyframes flap-r{from{transform:rotate(-38deg)}to{transform:rotate(-6deg)}}
+@media(prefers-reduced-motion:reduce){.birds span,.birds span:before,.birds span:after{animation:none!important}}
